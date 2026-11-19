@@ -3,6 +3,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from app.db.database import Base
+from app.models.chunk import DocumentChunkModel
 from app.models.document import DocumentModel
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool

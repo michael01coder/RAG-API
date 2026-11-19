@@ -1,11 +1,21 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.document import DocumentModel
-from app.schemas.document import DocumentCreate, DocumentResponse, DocumentUpdate
+from app.schemas.document import DocumentResponse, DocumentUpdate
+from app.services.pipeline import DocumentPipelineService
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -14,19 +24,20 @@ router = APIRouter(prefix="/documents", tags=["Documents"])
     response_model=DocumentResponse,
     status_code=status.HTTP_201_CREATED
 )
-def create_document(document: DocumentCreate, db: Session = Depends(get_db)):  # noqa: B008
-
-    new_doc = DocumentModel(
-        title=document.title,
-        filename=document.filename,
-        description=document.description
+async def upload_and_process_document(
+    title: str = Form(...),
+    description: Optional[str] = Form(None),  # noqa: UP045
+    file: UploadFile = File(...),  # noqa: B008
+    db: Session = Depends(get_db)  # noqa: B008
+):
+    document = await DocumentPipelineService.process_document_upload(
+        file=file,
+        title=title,
+        description=description,
+        db=db
     )
 
-    db.add(new_doc)
-    db.commit()
-    db.refresh(new_doc)
-
-    return new_doc
+    return document
 
 @router.get("/", response_model=list[DocumentResponse])
 def get_documents(

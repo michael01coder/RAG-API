@@ -1,6 +1,8 @@
 import io
+
+from fastapi import HTTPException, UploadFile, status
 from pypdf import PdfReader
-from fastapi import UploadFile, HTTPException, status
+
 
 class DocumentParserService:
     @staticmethod

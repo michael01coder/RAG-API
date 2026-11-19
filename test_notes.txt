@@ -1,0 +1,13 @@
+Documind Architecture and Ingestion Guide
+
+1. Overview and Design Philosophy
+Documind is designed as a modular, local-first document retrieval and question-answering backend built with FastAPI and PostgreSQL. Rather than sending raw documents or embeddings to paid external APIs during ingestion, the system processes text locally and stores dense vector representations alongside relational metadata. This keeps latency predictable, avoids per-token external embedding costs, and allows full control over schema design, indexing, and data lifecycle management.
+
+2. Document Ingestion and Background Processing
+When a client uploads a document through the ingestion endpoint, the API validates the request, creates a parent document record with an initial PENDING status, and hands off heavy processing to a background pipeline. The pipeline parses the file content, splits long text into overlapping chunks, computes embeddings in batches, and persists the resulting chunk rows linked by UUID foreign keys. Once all chunks are stored, the parent document status transitions to COMPLETED; if an unhandled error occurs during parsing or embedding, it transitions to FAILED so clients and operators can diagnose issues clearly.
+
+3. Text Chunking and Overlap Strategy
+Long documents cannot be embedded as a single block without diluting semantic precision or exceeding model context limits. Documind splits text into fixed-size windows with controlled overlap between adjacent chunks. Overlapping boundaries preserve context across sentences or paragraphs that sit right at a split point, improving the chances that a semantic query matches the exact passage containing the answer. Chunk index ordering is preserved so callers can trace where each passage originated within the source document.
+
+4. Local Embeddings and pgvector Similarity Search
+Each text chunk is encoded into a 384-dimensional vector using the all-MiniLM-L6-v2 sentence-transformers model and stored in a pgvector column inside PostgreSQL. At query time, the incoming search string is encoded with the same embedding model so both query and document chunks live in the same vector space. PostgreSQL ranks candidate chunks using cosine distance and returns the closest matches, which the API converts into a similarity score for downstream inspection or Retrieval-Augmented Generation.

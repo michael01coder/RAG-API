@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api.routes import documents, health
+from app.api.routes import documents, health, search
 from app.db.database import Base, engine
 
 Base.metadata.create_all(bind=engine)
@@ -13,3 +13,4 @@ app = FastAPI(
 
 app.include_router(health.router)
 app.include_router(documents.router)
+app.include_router(search.router)
