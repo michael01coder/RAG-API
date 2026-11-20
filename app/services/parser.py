@@ -8,7 +8,7 @@ class DocumentParserService:
     @staticmethod
     async def parse_pdf(file: UploadFile) -> str:
         content_type = file.content_type
-        filename = file.filename.lower()
+        filename = (file.filename or "").lower()
 
         contents = await file.read()
 
@@ -19,7 +19,7 @@ class DocumentParserService:
                 # Fallback encoding if utf-8 fails
                 return contents.decode("latin-1")
 
-        elif content_type == "application/pdf" or filename.endswith(".pdf"):
+        if content_type == "application/pdf" or filename.endswith(".pdf"):
             try:
                 pdf_stream = io.BytesIO(contents)
                 reader = PdfReader(pdf_stream)
@@ -35,10 +35,9 @@ class DocumentParserService:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Failed to parse PDF file: {str(e)}"  # noqa: RUF010
-                )
+                ) from e
 
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported file type: {content_type}. Only .pdf and .txt files are allowed."
-            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type: {content_type}. Only .pdf and .txt files are allowed."
+        )

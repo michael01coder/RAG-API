@@ -14,4 +14,4 @@ class DocumentModel(Base):
     status = Column(String(50), server_default="PENDING", nullable=False)
     filename = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    chunks = relationship("DocumentChunkModel", back_populates="document", cascade="all, delete-orphan")
+    chunks = relationship("DocumentChunkModel", back_populates="document", cascade="all, delete-orphan", passive_deletes=True)

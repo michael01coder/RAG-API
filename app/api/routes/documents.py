@@ -1,3 +1,4 @@
+import uuid
 from typing import Optional
 
 from fastapi import (
@@ -7,6 +8,7 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -19,68 +21,74 @@ from app.services.pipeline import DocumentPipelineService
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
+
 @router.post(
-    "/", 
+    "/",
     response_model=DocumentResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
 )
 async def upload_and_process_document(
     title: str = Form(...),
-    description: Optional[str] = Form(None),  # noqa: UP045
-    file: UploadFile = File(...),  # noqa: B008
-    db: Session = Depends(get_db)  # noqa: B008
+    description: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
 ):
     document = await DocumentPipelineService.process_document_upload(
         file=file,
         title=title,
         description=description,
-        db=db
+        db=db,
     )
 
     return document
 
+
 @router.get("/", response_model=list[DocumentResponse])
 def get_documents(
-    search: Optional[str] = None,  # noqa: UP045
-    limit: Optional[int] = Query(None, gt=0),  # noqa: UP045
-    db: Session = Depends(get_db)  # noqa: B008
+    search: Optional[str] = None,
+    limit: Optional[int] = Query(None, gt=0),
+    db: Session = Depends(get_db),
 ):
     query = db.query(DocumentModel)
 
     if search:
         search_filter = f"%{search}%"
         query = query.filter(
-            (DocumentModel.title.ilike(search_filter)) |
-            (DocumentModel.description.ilike(search_filter))
+            (DocumentModel.title.ilike(search_filter))
+            | (DocumentModel.description.ilike(search_filter))
         )
 
-    if limit is not None: 
+    if limit is not None:
         query = query.limit(limit)
 
     return query.all()
 
-@router.get("/{document_id}", response_model=DocumentResponse)
-def get_document(document_id: int, db: Session = Depends(get_db)):  # noqa: B008
 
+@router.get("/{document_id}", response_model=DocumentResponse)
+def get_document(document_id: uuid.UUID, db: Session = Depends(get_db)):
     document = db.query(DocumentModel).filter(DocumentModel.id == document_id).first()
 
     if not document:
         raise HTTPException(
-            status_code=404,
-            detail="Document not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
         )
 
     return document
 
-@router.put("/{document_id}", response_model=DocumentResponse)
-def update_document(document_id: int, updated_document: DocumentUpdate, db: Session = Depends(get_db)):  # noqa: B008
 
+@router.put("/{document_id}", response_model=DocumentResponse)
+def update_document(
+    document_id: uuid.UUID,
+    updated_document: DocumentUpdate,
+    db: Session = Depends(get_db),
+):
     document = db.query(DocumentModel).filter(DocumentModel.id == document_id).first()
 
     if not document:
         raise HTTPException(
-            status_code=404,
-            detail="Document not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
         )
 
     document.title = updated_document.title
@@ -91,16 +99,17 @@ def update_document(document_id: int, updated_document: DocumentUpdate, db: Sess
     db.refresh(document)
     return document
 
-@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_document(document_id: int, db: Session = Depends(get_db)):  # noqa: B008
 
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document(document_id: uuid.UUID, db: Session = Depends(get_db)):  # noqa: B008
     document = db.query(DocumentModel).filter(DocumentModel.id == document_id).first()
 
     if not document:
         raise HTTPException(
-            status_code=404,
-            detail="Document not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
         )
 
     db.delete(document)
     db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
