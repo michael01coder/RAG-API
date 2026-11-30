@@ -31,7 +31,7 @@ class DocumentParserService:
                         extracted_text.append(text)
                         
                 return "\n\n".join(extracted_text)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Failed to parse PDF file: {str(e)}"  # noqa: RUF010

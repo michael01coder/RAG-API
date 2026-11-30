@@ -1,10 +1,11 @@
+from fastapi import HTTPException, UploadFile, status
+from sqlalchemy.orm import Session
+
 from app.models.chunk import DocumentChunkModel
 from app.models.document import DocumentModel
 from app.services.chunker import TextChunkerService
 from app.services.embedding import EmbeddingService
 from app.services.parser import DocumentParserService
-from fastapi import HTTPException, UploadFile, status
-from sqlalchemy.orm import Session
 
 
 class DocumentPipelineService:
