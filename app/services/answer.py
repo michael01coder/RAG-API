@@ -1,31 +1,28 @@
-import os
 import uuid
 from typing import Optional
 
 import httpx
-from dotenv import load_dotenv
-from fastapi import HTTPException, status
+from fastapi import (
+    HTTPException,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.services.search_service import RetrievedChunk, SearchService
 
-load_dotenv()
 
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")  
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:3b")  
-
-
-class AnswerResponse(BaseModel):  
+class AnswerResponse(BaseModel):
     query: str
     model: str
     answer: str
     sources: list[RetrievedChunk]
 
 
-class AnswerService: 
+class AnswerService:
     @staticmethod
-    def _build_context(chunks: list[RetrievedChunk]) -> str: 
+    def _build_context(chunks: list[RetrievedChunk]) -> str:
         formatted_blocks: list[str] = []
         for idx, chunk in enumerate(chunks, start=1):
             formatted_blocks.append(
@@ -38,22 +35,24 @@ class AnswerService:
     def generate_answer(
         db: Session,
         query: str,
-        limit: int = 4,
+        limit: Optional[int] = None,  
         document_ids: Optional[list[uuid.UUID]] = None,
         min_similarity: Optional[float] = None,
     ) -> AnswerResponse:
-        sources = SearchService.search_chunks(  
+        effective_limit = limit if limit is not None else settings.default_ask_limit
+
+        sources = SearchService.search_chunks(
             db=db,
             query=query,
-            limit=limit,
+            limit=effective_limit,
             document_ids=document_ids,
             min_similarity=min_similarity,
         )
 
-        if not sources:  
+        if not sources:
             return AnswerResponse(
                 query=query,
-                model=OLLAMA_MODEL,
+                model=settings.ollama_model,  
                 answer="I could not find relevant information in the uploaded documents to answer this question.",
                 sources=[],
             )
@@ -73,10 +72,10 @@ class AnswerService:
         )
 
         payload = {
-            "model": OLLAMA_MODEL,
+            "model": settings.ollama_model,  
             "stream": False,
             "options": {
-                "temperature": 0.2,  
+                "temperature": settings.ollama_temperature,  
             },
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -84,20 +83,20 @@ class AnswerService:
             ],
         }
 
-        try: 
-            with httpx.Client(timeout=120.0) as client:
-                response = client.post(f"{OLLAMA_BASE_URL}/api/chat", json=payload)
+        try:
+            with httpx.Client(timeout=settings.ollama_timeout_seconds) as client:  
+                response = client.post(f"{settings.ollama_base_url}/api/chat", json=payload)  
                 response.raise_for_status()
                 data = response.json()
         except httpx.ConnectError as e:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"Could not connect to Ollama at {OLLAMA_BASE_URL}. Make sure Ollama is running.",
+                detail=f"Could not connect to Ollama at {settings.ollama_base_url}. Make sure Ollama is running.",
             ) from e
         except httpx.TimeoutException as e:
             raise HTTPException(
                 status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                detail=f"Ollama request timed out while using model '{OLLAMA_MODEL}'.",
+                detail=f"Ollama request timed out while using model '{settings.ollama_model}'.",
             ) from e
         except httpx.HTTPStatusError as e:
             raise HTTPException(
@@ -114,7 +113,7 @@ class AnswerService:
 
         return AnswerResponse(
             query=query,
-            model=OLLAMA_MODEL,
+            model=settings.ollama_model,
             answer=answer_text,
             sources=sources,
         )
